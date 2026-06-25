@@ -1,0 +1,39 @@
+use std::env;
+use std::path::PathBuf;
+
+fn main() {
+    let target = env::var("TARGET").unwrap();
+    
+    // Windows Fast-Path using Precompiled Vendor Binaries
+    if target.contains("windows") {
+        let base_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+        let vendor_dir = base_dir.join("vendor").join("windows").join("x86_64");
+        
+        println!("cargo:rustc-link-search=native={}", vendor_dir.display());
+        
+        let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+        std::fs::copy(vendor_dir.join("bindings.rs"), out_dir.join("bindings.rs"))
+            .expect("Failed to copy bindings.rs");
+
+        // Link all static libraries in the vendor directory
+        if let Ok(entries) = std::fs::read_dir(&vendor_dir) {
+            for entry in entries {
+                if let Ok(entry) = entry {
+                    let path = entry.path();
+                    if path.extension().and_then(|s| s.to_str()) == Some("lib") {
+                        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                            println!("cargo:rustc-link-lib=static={}", stem);
+                        }
+                    }
+                }
+            }
+        }
+        
+        println!("cargo:rustc-link-lib=winmm");
+        println!("cargo:rustc-link-lib=Advapi32");
+        return;
+    }
+
+    // Put the original build.rs logic for macOS/Linux here
+    // ...
+}
